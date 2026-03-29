@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>study.sh</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+    <aside id="sidebar">
+      <div id="brand">
+        <span class="brand-chevron">▸</span>
+        <span class="brand-label">study.sh</span>
+      </div>
+      <div id="meta-stats">
+        <div class="meta-row">
+          <span class="meta-key">date</span>
+          <span class="meta-val" id="meta-date">—</span>
+        </div>
+        <div class="meta-row">
+          <span class="meta-key">streak</span>
+          <span class="meta-val c-green"><span id="meta-streak">0</span>d</span>
+        </div>
+        <div class="meta-row">
+          <span class="meta-key">today</span>
+          <span class="meta-val c-blue"><span id="meta-hours">0.0</span>h</span>
+        </div>
+      </div>
+      <nav id="nav">
+        <a class="nav-link active" data-module="subjects" href="#">
+          <span class="nav-icon">◈</span>
+          <span>Subjects</span>
+        </a>
+        <a class="nav-link" data-module="pomodoro" href="#">
+          <span class="nav-icon">◉</span>
+          <span>Pomodoro</span>
+        </a>
+        <a class="nav-link" data-module="planner" href="#">
+          <span class="nav-icon">◧</span>
+          <span>Daily Planner</span>
+        </a>
+        <a class="nav-link" data-module="stats" href="#">
+          <span class="nav-icon">◎</span>
+          <span>Stats</span>
+        </a>
+      </nav>
+      <div id="sidebar-foot">
+        <span class="foot-label">study dashboard v1.0</span>
+      </div>
+    </aside>
+    <main id="main">
+      <!-- modules rendered dynamically -->
+    </main>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>
