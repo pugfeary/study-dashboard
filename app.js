@@ -22,7 +22,7 @@ function fmtClock(ts) {
 
 function fmtDate(dateStr) {
   const d = new Date(dateStr + 'T12:00:00');
-  return d.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' });
+  return d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
 }
 
 function fmtDateShort(dateStr) {
@@ -77,17 +77,16 @@ function savePlans(plans) {
   localStorage.setItem('plans', JSON.stringify(plans));
 }
 
-/* ── Timer state (persists across module nav) ──────── */
+/* ── Pomodoro state (persists across module nav) ───── */
 
-const timer = {
-  running:       false,
-  type:          'work',
-  remaining:     25 * 60,
-  total:         25 * 60,
-  subject:       null,
-  workDuration:  25,
-  breakDuration: 5,
-  _interval:     null,
+const POMO_DURATIONS = { pomodoro: 25, short: 5, long: 15 };
+
+const pomo = {
+  mode:      'pomodoro',
+  running:   false,
+  remaining: 25 * 60,
+  total:     25 * 60,
+  _interval: null,
 };
 
 /* ── Expanded subjects (persists across re-renders) ── */
@@ -111,7 +110,6 @@ function getStreak() {
   let streak = 0;
   const d = new Date();
 
-  // if no session today, check whether yesterday starts the streak
   if (!workDays.has(todayStr())) {
     d.setDate(d.getDate() - 1);
   }
@@ -152,9 +150,9 @@ function subjectCompletion(subject) {
 /* ── Sidebar ───────────────────────────────────────── */
 
 function updateSidebar() {
-  const dateEl    = document.getElementById('meta-date');
-  const streakEl  = document.getElementById('meta-streak');
-  const hoursEl   = document.getElementById('meta-hours');
+  const dateEl   = document.getElementById('meta-date');
+  const streakEl = document.getElementById('meta-streak');
+  const hoursEl  = document.getElementById('meta-hours');
 
   if (dateEl)   dateEl.textContent   = fmtDateShort(todayStr());
   if (streakEl) streakEl.textContent = getStreak();
@@ -190,7 +188,7 @@ function buildSubjectsHTML() {
   const subjects = loadSubjects();
 
   const cards = subjects.map(subj => {
-    const pct = subjectCompletion(subj);
+    const pct    = subjectCompletion(subj);
     const isOpen = expandedSubjects.has(subj.id);
 
     const topicItems = subj.topics.length
@@ -203,7 +201,7 @@ function buildSubjectsHTML() {
               data-action="del-topic" data-subject="${esc(subj.id)}" data-topic="${esc(t.id)}">×</button>
           </li>
         `).join('')
-      : '<li class="empty" style="padding-left:2px;">no topics yet</li>';
+      : '<li class="empty" style="padding-left:2px;">No topics yet</li>';
 
     return `
       <div class="subject-card" data-sid="${esc(subj.id)}">
@@ -216,13 +214,13 @@ function buildSubjectsHTML() {
             <span class="prog-pct">${pct}%</span>
           </div>
           <button class="btn btn-ghost btn-icon"
-            data-action="del-subj" data-subject="${esc(subj.id)}" style="margin-left:6px">×</button>
+            data-action="del-subj" data-subject="${esc(subj.id)}" style="margin-left:4px">×</button>
         </div>
         <div class="subj-body ${isOpen ? 'open' : ''}" id="sbody-${esc(subj.id)}">
           <ul class="topics-list">${topicItems}</ul>
           <div class="topic-add-row">
             <input type="text" class="input" placeholder="Add topic…" data-tinput="${esc(subj.id)}">
-            <button class="btn btn-sm" data-action="add-topic" data-subject="${esc(subj.id)}">+ add</button>
+            <button class="btn btn-sm" data-action="add-topic" data-subject="${esc(subj.id)}">+ Add</button>
           </div>
         </div>
       </div>`;
@@ -232,11 +230,11 @@ function buildSubjectsHTML() {
     <div class="module" id="mod-subjects">
       <div class="mod-head">
         <h1 class="mod-title">Subjects</h1>
-        <p class="mod-sub">courses · topics · progress</p>
+        <p class="mod-sub">Courses · topics · progress</p>
       </div>
       <div class="add-row">
         <input type="text" class="input" id="new-subj-input" placeholder="New subject name…">
-        <button class="btn btn-primary" id="add-subj-btn">+ add subject</button>
+        <button class="btn btn-primary" id="add-subj-btn">+ Add subject</button>
       </div>
       <div id="subjects-list">
         ${subjects.length ? cards : '<p class="empty">No subjects yet — add one above.</p>'}
@@ -262,7 +260,6 @@ function bindSubjects() {
   addBtn.addEventListener('click', doAddSubject);
   addInput.addEventListener('keydown', e => { if (e.key === 'Enter') doAddSubject(); });
 
-  /* event delegation */
   list.addEventListener('click', e => {
     const el = e.target.closest('[data-action]');
     if (!el) return;
@@ -319,7 +316,6 @@ function bindSubjects() {
     }
   });
 
-  /* enter key in topic inputs */
   list.addEventListener('keydown', e => {
     if (e.key !== 'Enter') return;
     const input = e.target;
@@ -335,7 +331,6 @@ function bindSubjects() {
     renderModule('subjects');
   });
 
-  /* checkbox toggle — in-place update for smoothness */
   list.addEventListener('change', e => {
     const cb = e.target;
     if (!cb.classList.contains('topic-cb')) return;
@@ -350,18 +345,16 @@ function bindSubjects() {
     topic.done = cb.checked;
     saveSubjects(subjects);
 
-    /* update sibling text decoration */
     const textEl = cb.nextElementSibling;
     if (textEl) textEl.classList.toggle('done', cb.checked);
 
-    /* update progress bar */
     const pct  = subjectCompletion(subj);
     const card = list.querySelector(`[data-sid="${subjectId}"]`);
     if (card) {
-      const fill = card.querySelector('.prog-fill');
+      const fill  = card.querySelector('.prog-fill');
       const pctEl = card.querySelector('.prog-pct');
-      if (fill)  fill.style.width   = `${pct}%`;
-      if (pctEl) pctEl.textContent  = `${pct}%`;
+      if (fill)  fill.style.width    = `${pct}%`;
+      if (pctEl) pctEl.textContent   = `${pct}%`;
     }
 
     updateSidebar();
@@ -372,260 +365,199 @@ function bindSubjects() {
    POMODORO MODULE
 ══════════════════════════════════════════════════════ */
 
+function playBeep() {
+  try {
+    const ctx  = new AudioContext();
+    const osc  = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.type = 'sine';
+    osc.frequency.value = 660;
+    gain.gain.setValueAtTime(0, ctx.currentTime);
+    gain.gain.linearRampToValueAtTime(0.25, ctx.currentTime + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.9);
+    osc.start(ctx.currentTime);
+    osc.stop(ctx.currentTime + 0.9);
+  } catch (e) {}
+}
+
+function switchPomoMode(mode) {
+  pomo.mode      = mode;
+  pomo.remaining = POMO_DURATIONS[mode] * 60;
+  pomo.total     = pomo.remaining;
+  document.querySelectorAll('.pomo-tab').forEach(t => {
+    t.classList.toggle('active', t.dataset.pmode === mode);
+  });
+  refreshTimerUI();
+}
+
 function buildPomodoroHTML() {
-  const subjects    = loadSubjects();
-  const sessions    = loadSessions();
-  const today       = todayStr();
-  const todaySess   = sessions
-    .filter(s => new Date(s.timestamp).toISOString().slice(0, 10) === today)
+  const today    = todayStr();
+  const sessions = loadSessions()
+    .filter(s => s.type === 'work' && new Date(s.timestamp).toISOString().slice(0, 10) === today)
     .slice()
     .reverse();
 
-  const opts = subjects.map(s =>
-    `<option value="${esc(s.name)}" ${timer.subject === s.name ? 'selected' : ''}>${esc(s.name)}</option>`
-  ).join('');
+  const sessionPills = sessions.length
+    ? sessions.map(s =>
+        `<span class="session-pill">🍅 Pomodoro · ${s.duration}m · ${fmtClock(s.timestamp)}</span>`
+      ).join('')
+    : '<p class="pomo-no-sessions">No sessions yet today</p>';
 
-  const logRows = todaySess.length
-    ? todaySess.map(s => `
-        <li class="log-item">
-          <span class="log-badge ${s.type}">${s.type}</span>
-          <span class="log-subj">${esc(s.subject || '—')}</span>
-          <span class="log-meta">${s.duration}min · ${fmtClock(s.timestamp)}</span>
-        </li>`).join('')
-    : '<li class="log-item" style="color:var(--c-text-xs);font-style:italic;">no sessions today</li>';
-
-  const ringArcClass = `ring-arc${timer.type === 'break' ? ' break' : ''}`;
-  const timeClass    = `pomo-time${timer.running ? ' running' : ''}${timer.type === 'break' ? ' break-mode' : ''}`;
-  const progress     = 1 - (timer.remaining / timer.total);
-  const circumference = 2 * Math.PI * 58;
-  const dashOffset   = circumference * (1 - progress);
+  const modeClass = pomo.mode !== 'pomodoro' ? ' break-mode' : '';
+  const runClass  = pomo.running ? ' running' : '';
 
   return `
     <div class="module" id="mod-pomodoro">
       <div class="mod-head">
         <h1 class="mod-title">Pomodoro</h1>
-        <p class="mod-sub">focused sessions · structured breaks</p>
+        <p class="mod-sub">Stay focused · take mindful breaks</p>
       </div>
-      <div class="pomo-layout">
+      <div class="pomo-wrap">
         <div class="pomo-card">
-          <span class="pomo-badge ${timer.type}" id="pomo-badge">
-            ${timer.type === 'work' ? '● FOCUS' : '◎ BREAK'}
-          </span>
-
-          <select class="input pomo-select" id="pomo-subject">
-            <option value="">— select subject —</option>
-            ${opts}
-          </select>
-
-          <div class="pomo-ring-wrap">
-            <svg class="pomo-ring" viewBox="0 0 140 140">
-              <circle class="ring-track" cx="70" cy="70" r="58"/>
-              <circle class="${ringArcClass}" id="pomo-arc" cx="70" cy="70" r="58"
-                style="stroke-dashoffset:${dashOffset.toFixed(2)}"/>
-            </svg>
-            <div class="pomo-time-center">
-              <span class="${timeClass}" id="pomo-time">${fmtTime(timer.remaining)}</span>
-            </div>
+          <div class="pomo-tabs">
+            <button class="pomo-tab ${pomo.mode === 'pomodoro' ? 'active' : ''}" data-pmode="pomodoro">Pomodoro</button>
+            <button class="pomo-tab ${pomo.mode === 'short'    ? 'active' : ''}" data-pmode="short">Short Break</button>
+            <button class="pomo-tab ${pomo.mode === 'long'     ? 'active' : ''}" data-pmode="long">Long Break</button>
           </div>
+
+          <div class="pomo-time-display${runClass}${modeClass}" id="pomo-time">${fmtTime(pomo.remaining)}</div>
 
           <div class="pomo-controls">
-            <button class="btn ${timer.running ? '' : 'btn-primary'}" id="pomo-toggle">
-              ${timer.running ? '⏸ pause' : '▶ start'}
+            <button class="btn pomo-main-btn${pomo.running ? '' : ' btn-primary'}" id="pomo-toggle">
+              ${pomo.running ? '⏸ Pause' : '▶ Start'}
             </button>
-            <button class="btn" id="pomo-reset">↺ reset</button>
+            <button class="btn pomo-main-btn" id="pomo-reset">↺ Reset</button>
           </div>
 
-          <div class="pomo-config">
-            <div class="cfg-group">
-              <span class="cfg-label">work</span>
-              <input type="number" class="input cfg-input" id="cfg-work"
-                value="${timer.workDuration}" min="1" max="99">
-              <span class="cfg-label">min</span>
-            </div>
-            <div class="cfg-group">
-              <span class="cfg-label">break</span>
-              <input type="number" class="input cfg-input" id="cfg-break"
-                value="${timer.breakDuration}" min="1" max="99">
-              <span class="cfg-label">min</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="log-card">
-          <p class="sec-label">Today's Sessions</p>
-          <ul class="log-list" id="session-log">${logRows}</ul>
+          <div class="pomo-sessions" id="pomo-sessions">${sessionPills}</div>
         </div>
       </div>
     </div>`;
 }
 
 function bindPomodoro() {
-  const toggleBtn  = document.getElementById('pomo-toggle');
-  const resetBtn   = document.getElementById('pomo-reset');
-  const subjSelect = document.getElementById('pomo-subject');
-  const cfgWork    = document.getElementById('cfg-work');
-  const cfgBreak   = document.getElementById('cfg-break');
-
-  subjSelect.addEventListener('change', () => {
-    timer.subject = subjSelect.value || null;
-  });
-
-  cfgWork.addEventListener('change', () => {
-    const v = parseInt(cfgWork.value);
-    if (v > 0) {
-      timer.workDuration = v;
-      if (timer.type === 'work' && !timer.running) {
-        timer.remaining = v * 60;
-        timer.total     = v * 60;
-        refreshTimerUI();
-      }
-    }
-  });
-
-  cfgBreak.addEventListener('change', () => {
-    const v = parseInt(cfgBreak.value);
-    if (v > 0) {
-      timer.breakDuration = v;
-      if (timer.type === 'break' && !timer.running) {
-        timer.remaining = v * 60;
-        timer.total     = v * 60;
-        refreshTimerUI();
-      }
-    }
-  });
-
-  toggleBtn.addEventListener('click', () => {
-    if (timer.running) pauseTimer();
+  document.getElementById('pomo-toggle').addEventListener('click', () => {
+    if (pomo.running) pauseTimer();
     else startTimer();
   });
 
-  resetBtn.addEventListener('click', resetTimer);
+  document.getElementById('pomo-reset').addEventListener('click', resetTimer);
+
+  document.querySelectorAll('.pomo-tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+      if (pomo.running) return;
+      switchPomoMode(tab.dataset.pmode);
+    });
+  });
 }
 
 function startTimer() {
-  if (timer._interval) clearInterval(timer._interval);
-  timer.running   = true;
-  timer._interval = setInterval(timerTick, 1000);
+  if (pomo._interval) clearInterval(pomo._interval);
+  pomo.running   = true;
+  pomo._interval = setInterval(timerTick, 1000);
   refreshTimerUI();
 }
 
 function pauseTimer() {
-  timer.running = false;
-  clearInterval(timer._interval);
-  timer._interval = null;
+  pomo.running = false;
+  clearInterval(pomo._interval);
+  pomo._interval = null;
   refreshTimerUI();
 }
 
 function resetTimer() {
   pauseTimer();
-  timer.remaining = (timer.type === 'work' ? timer.workDuration : timer.breakDuration) * 60;
-  timer.total     = timer.remaining;
+  pomo.remaining = POMO_DURATIONS[pomo.mode] * 60;
+  pomo.total     = pomo.remaining;
   refreshTimerUI();
 }
 
 function timerTick() {
-  if (timer.remaining > 0) {
-    timer.remaining--;
+  if (pomo.remaining > 0) {
+    pomo.remaining--;
     refreshTimerUI();
   }
-  if (timer.remaining <= 0) {
+  if (pomo.remaining <= 0) {
     onTimerDone();
   }
 }
 
 function onTimerDone() {
-  clearInterval(timer._interval);
-  timer._interval = null;
-  timer.running   = false;
+  clearInterval(pomo._interval);
+  pomo._interval = null;
+  pomo.running   = false;
 
-  /* log session */
-  const sessions = loadSessions();
-  sessions.push({
-    subject:   timer.subject || '—',
-    type:      timer.type,
-    duration:  timer.type === 'work' ? timer.workDuration : timer.breakDuration,
-    timestamp: Date.now(),
-  });
-  saveSessions(sessions);
-  updateSidebar();
+  playBeep();
 
-  /* flash */
+  /* Log completed pomodoro sessions only */
+  if (pomo.mode === 'pomodoro') {
+    const sessions = loadSessions();
+    sessions.push({
+      type:      'work',
+      duration:  POMO_DURATIONS.pomodoro,
+      timestamp: Date.now(),
+    });
+    saveSessions(sessions);
+    updateSidebar();
+    refreshSessionLog();
+  }
+
+  if ('Notification' in window && Notification.permission === 'granted') {
+    new Notification('study.sh', {
+      body: pomo.mode === 'pomodoro'
+        ? 'Focus session complete — take a break!'
+        : 'Break over — back to work!',
+    });
+  }
+
+  /* Flash, then auto-switch mode — do NOT auto-start */
   const timeEl = document.getElementById('pomo-time');
   if (timeEl) {
     timeEl.classList.add('flash');
     setTimeout(() => timeEl.classList.remove('flash'), 1400);
   }
 
-  /* browser notification */
-  if ('Notification' in window && Notification.permission === 'granted') {
-    new Notification('study.sh', {
-      body: timer.type === 'work' ? 'Focus session complete — take a break!' : 'Break over — back to work!',
-    });
-  }
-
-  /* switch mode */
-  timer.type      = timer.type === 'work' ? 'break' : 'work';
-  timer.remaining = (timer.type === 'work' ? timer.workDuration : timer.breakDuration) * 60;
-  timer.total     = timer.remaining;
-
-  refreshTimerUI();
-  refreshSessionLog();
+  const next = pomo.mode === 'pomodoro' ? 'short' : 'pomodoro';
+  switchPomoMode(next);
 }
 
 function refreshTimerUI() {
   const timeEl   = document.getElementById('pomo-time');
-  const badgeEl  = document.getElementById('pomo-badge');
   const toggleEl = document.getElementById('pomo-toggle');
-  const arcEl    = document.getElementById('pomo-arc');
 
-  if (!timeEl) return; /* not on pomodoro */
+  if (!timeEl) return;
 
-  /* time text */
-  timeEl.textContent = fmtTime(timer.remaining);
-  timeEl.className   = `pomo-time${timer.running ? ' running' : ''}${timer.type === 'break' ? ' break-mode' : ''}`;
+  timeEl.textContent = fmtTime(pomo.remaining);
+  const modeClass = pomo.mode !== 'pomodoro' ? ' break-mode' : '';
+  const runClass  = pomo.running ? ' running' : '';
+  timeEl.className = `pomo-time-display${runClass}${modeClass}`;
 
-  /* badge */
-  if (badgeEl) {
-    badgeEl.textContent = timer.type === 'work' ? '● FOCUS' : '◎ BREAK';
-    badgeEl.className   = `pomo-badge ${timer.type}`;
-  }
-
-  /* toggle button */
   if (toggleEl) {
-    toggleEl.textContent = timer.running ? '⏸ pause' : '▶ start';
-    toggleEl.className   = `btn${timer.running ? '' : ' btn-primary'}`;
-  }
-
-  /* ring arc */
-  if (arcEl) {
-    const circumference = 2 * Math.PI * 58;
-    const progress      = timer.total > 0 ? 1 - (timer.remaining / timer.total) : 0;
-    arcEl.style.strokeDashoffset = (circumference * (1 - progress)).toFixed(2);
-    arcEl.className = `ring-arc${timer.type === 'break' ? ' break' : ''}`;
+    toggleEl.textContent = pomo.running ? '⏸ Pause' : '▶ Start';
+    toggleEl.className   = `btn pomo-main-btn${pomo.running ? '' : ' btn-primary'}`;
   }
 }
 
 function refreshSessionLog() {
-  const logEl = document.getElementById('session-log');
-  if (!logEl) return;
+  const el = document.getElementById('pomo-sessions');
+  if (!el) return;
 
-  const today   = todayStr();
+  const today    = todayStr();
   const sessions = loadSessions()
-    .filter(s => new Date(s.timestamp).toISOString().slice(0, 10) === today)
+    .filter(s => s.type === 'work' && new Date(s.timestamp).toISOString().slice(0, 10) === today)
     .slice()
     .reverse();
 
   if (!sessions.length) {
-    logEl.innerHTML = '<li class="log-item" style="color:var(--c-text-xs);font-style:italic;">no sessions today</li>';
+    el.innerHTML = '<p class="pomo-no-sessions">No sessions yet today</p>';
     return;
   }
 
-  logEl.innerHTML = sessions.map(s => `
-    <li class="log-item">
-      <span class="log-badge ${s.type}">${s.type}</span>
-      <span class="log-subj">${esc(s.subject || '—')}</span>
-      <span class="log-meta">${s.duration}min · ${fmtClock(s.timestamp)}</span>
-    </li>`).join('');
+  el.innerHTML = sessions.map(s =>
+    `<span class="session-pill">🍅 Pomodoro · ${s.duration}m · ${fmtClock(s.timestamp)}</span>`
+  ).join('');
 }
 
 /* ══════════════════════════════════════════════════════
@@ -646,13 +578,13 @@ function buildPlannerHTML() {
         <div class="plan-card">
           <div class="plan-card-head">
             <span class="plan-subj-name">${esc(subj.name)}</span>
-            <span class="plan-done-tag ${plan.done ? 'show' : ''}">✓ done</span>
+            <span class="plan-done-tag ${plan.done ? 'show' : ''}">✓ Done</span>
           </div>
           <div class="plan-goal-row">
             <span class="plan-goal-text ${plan.done ? 'done' : ''}">${esc(plan.goal)}</span>
             <button class="btn btn-sm ${plan.done ? 'btn-green' : ''}"
               data-action="toggle-plan" data-subject="${esc(subj.name)}">
-              ${plan.done ? '✓ done' : '○ mark done'}
+              ${plan.done ? '✓ Done' : '○ Mark done'}
             </button>
             <button class="btn btn-ghost btn-sm"
               data-action="clear-plan" data-subject="${esc(subj.name)}">×</button>
@@ -668,7 +600,7 @@ function buildPlannerHTML() {
             <input type="text" class="input" placeholder="Today's goal for ${esc(subj.name)}…"
               data-plan-input="${esc(subj.name)}">
             <button class="btn btn-sm btn-primary"
-              data-action="set-plan" data-subject="${esc(subj.name)}">set goal</button>
+              data-action="set-plan" data-subject="${esc(subj.name)}">Set goal</button>
           </div>
         </div>`;
     }
@@ -699,8 +631,8 @@ function bindPlanner() {
     const input = getInput(subjectName);
     const goal  = input?.value.trim();
     if (!goal) return;
-    const plans   = loadPlans();
-    const today   = todayStr();
+    const plans = loadPlans();
+    const today = todayStr();
     if (!plans[today]) plans[today] = {};
     plans[today][subjectName] = { goal, done: false };
     savePlans(plans);
@@ -711,10 +643,10 @@ function bindPlanner() {
     const el = e.target.closest('[data-action]');
     if (!el) return;
 
-    const action  = el.dataset.action;
+    const action   = el.dataset.action;
     const subjName = el.dataset.subject;
-    const plans   = loadPlans();
-    const today   = todayStr();
+    const plans    = loadPlans();
+    const today    = todayStr();
     if (!plans[today]) plans[today] = {};
 
     if (action === 'set-plan') {
@@ -753,14 +685,13 @@ function bindPlanner() {
 ══════════════════════════════════════════════════════ */
 
 function buildStatsHTML() {
-  const subjects     = loadSubjects();
-  const hoursBySubj  = getHoursBySubject();
-  const totalMins    = Object.values(hoursBySubj).reduce((a, b) => a + b, 0);
-  const totalHours   = (totalMins / 60).toFixed(1);
-  const streak       = getStreak();
+  const subjects    = loadSubjects();
+  const hoursBySubj = getHoursBySubject();
+  const totalMins   = Object.values(hoursBySubj).reduce((a, b) => a + b, 0);
+  const totalHours  = (totalMins / 60).toFixed(1);
+  const streak      = getStreak();
   const workSessions = loadSessions().filter(s => s.type === 'work').length;
 
-  /* hours chart */
   const maxMins = Math.max(...subjects.map(s => hoursBySubj[s.name] || 0), 1);
   const hoursChart = subjects.length
     ? subjects.map(s => {
@@ -775,7 +706,6 @@ function buildStatsHTML() {
       }).join('')
     : '<p class="empty">No study data yet — complete some Pomodoro sessions.</p>';
 
-  /* completion chart */
   const complChart = subjects.length
     ? subjects.map(s => {
         const pct = subjectCompletion(s);
@@ -786,13 +716,13 @@ function buildStatsHTML() {
             <span class="compl-pct">${pct}%</span>
           </div>`;
       }).join('')
-    : '<div style="padding:14px 16px"><p class="empty">No subjects added yet.</p></div>';
+    : '<div style="padding:14px 20px"><p class="empty">No subjects added yet.</p></div>';
 
   return `
     <div class="module" id="mod-stats">
       <div class="mod-head">
         <h1 class="mod-title">Stats</h1>
-        <p class="mod-sub">study analytics · progress tracking</p>
+        <p class="mod-sub">Study analytics · progress tracking</p>
       </div>
 
       <div class="stats-kpis">
@@ -824,12 +754,10 @@ function buildStatsHTML() {
 /* ── Init ──────────────────────────────────────────── */
 
 function init() {
-  /* request notification permission proactively */
   if ('Notification' in window && Notification.permission === 'default') {
     Notification.requestPermission();
   }
 
-  /* nav links */
   document.querySelectorAll('.nav-link').forEach(el => {
     el.addEventListener('click', e => {
       e.preventDefault();
